@@ -1,4 +1,4 @@
-import {exercises, initialState, isExercise, validBackup, drawPose} from './data.js';
+import {exercises, initialState, isExercise, validBackup, drawPose, trainingDays, conditionalLeg, switchPlan} from './data.js';
 
 const key = 'project-sleeper-v1:' + new URL('./', location.href).pathname;
 const app = document.querySelector('#app');
@@ -49,37 +49,57 @@ const recoveryOptions = [[0,'0 · None'],[1,'1 · Mild'],[2,'2 · Light'],[3,'3 
 const select = (label,name,entries,value) => '<label>' + label + '<select name="' + name + '">' + options(entries,value) + '</select></label>';
 let editing = false;
 const selectedDay = () => state.plan[state.week][state.day];
+const target = item => item.reps + (item.repsMax > item.reps ? '–' + item.repsMax : '');
+const planSwitch = () => state.active || (state.planId === 'hypertrophy' && !state.otherPlan) ? '' :
+  '<section class="card"><h2>Training plan</h2><p>' + (state.planId === 'hypertrophy' ? 'Your previous routine is saved.' :
+    'The four-week hypertrophy plan trains chest, back, shoulders, arms and core, with seated leg work when tolerated. Your current routine will be saved.') + '</p>' +
+    button('switch-plan',state.planId === 'hypertrophy' ? 'Switch to previous routine' : 'Use four-week hypertrophy plan') + '</section>';
+
+function lastSets(exercise) {
+  for (let i = state.workouts.length - 1; i >= 0; i--) {
+    const entries = state.workouts[i].items.filter(item => item.exercise === exercise && !item.skipped)
+      .flatMap(item => item.entries.filter(entry => entry.done));
+    if (entries.length) return entries;
+  }
+  return [];
+}
+
 function instructions(id) {
   const [,equipment,alternatives,...rest] = exercises[id];
   const illustrated = [0,1].map(i => '<canvas width="150" height="145" role="img" aria-label="' + (i ? 'Movement pose' : 'Starting pose') + '" data-pose="' + rest[3] + '" data-step="' + i + '"></canvas>').join('');
-  return '<p><strong>Equipment</strong> · ' + equipment + '</p><div class="poses">' + illustrated + '</div><ol>' + rest.slice(0,3).map(t => '<li>' + t + '</li>').join('') +
-    '</ol><p><strong>Substitutions</strong> · ' + alternatives.map(key => '<a href="#exercise/' + key + '">' + exercises[key][0] + '</a>').join(', ') + '</p>';
+  return '<p><strong>Equipment</strong> · ' + equipment + '</p>' + (rest[3] ? '<div class="poses">' + illustrated + '</div>' : '') + '<ol>' + rest.slice(0,3).map(t => '<li>' + t + '</li>').join('') +
+    '</ol><p><strong>Substitutions</strong> · ' + (alternatives.length ? alternatives.map(key => '<a href="#exercise/' + key + '">' + exercises[key][0] + '</a>').join(', ') : 'Skip if you cannot do it comfortably.') + '</p>';
 }
 function train() {
   if (state.active) return workout();
   const {week,day} = state;
-  const tabs = (type,n,selected) => Array.from({length:n},(_,i) => button(type,(type === 'week' ? 'Week ' : 'Day ') + (i+1),'data-index="' + i + '" aria-pressed="' + (selected === i) + '"')).join('');
-  const completed = new Set(state.workouts.filter(x => x.week === week).map(x => x.day)).size;
+  const hypertrophy = state.planId === 'hypertrophy';
+  const dayLabel = i => hypertrophy ? trainingDays[i] : 'Day ' + (i+1);
+  const tabs = (type,n,selected) => Array.from({length:n},(_,i) => button(type,type === 'week' ? 'Week ' + (i+1) : dayLabel(i),'data-index="' + i + '" aria-pressed="' + (selected === i) + '"')).join('');
+  const completed = new Set(state.workouts.filter(x => x.week === week && (x.planId ?? 'legacy') === (state.planId ?? 'legacy')).map(x => x.day)).size;
   const rows = selectedDay().map((item,i) => {
     const {exercise,sets,reps,rest} = item;
     if (editing) {
       const ids = [...new Set([exercise,...exercises[exercise][2],...Object.keys(exercises)])];
       return '<div class="exercise">' + select('Exercise ' + (i+1),i+'-exercise',ids.map(id => [id,exercises[id][0]]),exercise) +
-        '<div class="grid field">' + numeric('Sets',i+'-sets',sets,1,8) + numeric('Reps',i+'-reps',reps,1,100) +
+        '<div class="grid field">' + numeric('Sets',i+'-sets',sets,1,8) + numeric(hypertrophy ? 'Min reps' : 'Reps',i+'-reps',reps,1,100) +
+        (hypertrophy ? numeric('Max reps',i+'-max',item.repsMax ?? reps,1,100) : '') +
         numeric('Rest (sec)',i+'-rest',rest,5,600) + '</div></div>';
     }
-    return '<article class="exercise"><div class="row"><h3>' + exercises[exercise][0] + '</h3><span>' + sets + ' × ' + reps + '</span></div><small>' + rest + ' sec rest · ' + exercises[exercise][1] + '</small><details><summary>Form and substitutions</summary>' + instructions(exercise) + '</details></article>';
+    return '<article class="exercise"><div class="row"><h3>' + exercises[exercise][0] + '</h3><span>' + sets + ' × ' + target(item) + '</span></div><small>' + (conditionalLeg(exercise) ? 'Optional · ' : '') + rest + ' sec rest · ' + exercises[exercise][1] + '</small><details><summary>Form and substitutions</summary>' + instructions(exercise) + '</details></article>';
   }).join('');
   return intro('Training','Four weeks of full-body training. Leave a rest day between sessions.') +
     '<div class="tabs">' + tabs('week',4,week) + '</div><div class="tabs days">' + tabs('day',3,day) + '</div>' +
-    '<section class="card hero"><div><h2>Week ' + (week+1) + ' · Day ' + (day+1) + '</h2><p class="muted">' + completed + ' of 3 days completed this week</p></div>' +
+    '<section class="card hero"><div><h2>Week ' + (week+1) + ' · ' + dayLabel(day) + '</h2><p class="muted">' + completed + ' of 3 days completed this week</p></div>' +
     (editing ? '' : button('start','Start workout','class="primary"')) + '</section>' +
+    (hypertrophy ? '<section class="card"><h2>Effort and progression</h2><p>Start light. In weeks 1–2, finish each set with about 3–4 good reps left. In weeks 3–4, keep about 3 reps left if recovery is going well. Skip max tests.</p><p>At the same load, add reps within the range as you can. When every set reaches the top of the range with the intended reps in reserve and no symptom flare, try the smallest available load increase next time and return to the low end. Hold or reduce the load if needed.</p><h3>Foot and PT</h3><p>Use setups that let you keep your feet relaxed. Skip painful movements and any setup that requires loaded foot bracing. Seated leg work starts skipped. Enable it only if the equipment fits and you can do it pain-free. Keep PT at your own pace. A brief low-resistance bike ride is optional if tolerated during and afterward.</p></section>' : !editing ? planSwitch() : '') +
     '<section class="card"><div class="row"><h2>Session plan</h2>' + button('edit',editing ? 'Cancel edit' : 'Edit routine') + '</div>' +
     (editing ? '<form id="edit-plan">' + rows + '<button class="primary">Save routine</button></form>' : rows) + '</section>';
 }
 function workout() {
   const {week,day,items,effort} = state.active;
-  return intro('Workout','Week ' + (week+1) + ' · Day ' + (day+1) + ' · Weights in lb') +
+  const hypertrophy = state.active.planId === 'hypertrophy';
+  return intro('Workout','Week ' + (week+1) + ' · ' + (hypertrophy ? trainingDays[day] + ' · ' + (week < 2 ? '3–4' : 'About 3') + ' reps in reserve' : 'Day ' + (day+1)) + ' · Weights in lb') +
     items.map((item,i) => {
       const rows = item.entries.map((e,j) => {
         const prefix = 'set-' + i + '-' + j + '-';
@@ -87,9 +107,14 @@ function workout() {
           numeric('Load (lb)',prefix+'weight',e.weight,0,2000,.1) +
           '<input type="checkbox" name="' + prefix + 'done" aria-label="Complete ' + exercises[item.exercise][0] + ' set ' + (j+1) + '"' + (e.done ? ' checked' : '') + '></div>';
       }).join('');
-      return '<section class="card"><h2>' + exercises[item.exercise][0] + '</h2><details><summary>Form and substitutions</summary>' +
+      const previous = hypertrophy ? lastSets(item.exercise) : [];
+      return '<section class="card"><h2>' + exercises[item.exercise][0] + '</h2><p>' + item.sets + ' × ' + target(item) +
+        (previous.length ? ' · Last logged ' + previous.map(e => e.reps + ' × ' + e.weight + ' lb').join(', ') : '') + '</p><details><summary>Form and substitutions</summary>' +
         instructions(item.exercise) + select('Swap exercise','swap-' + i,[[item.exercise,exercises[item.exercise][0]],...exercises[item.exercise][2].map(id => [id,exercises[id][0]])],item.exercise) +
-        '</details><div class="sets">' + rows + '</div><div class="actions">' + button('rest','Rest · ' + item.rest + 's','data-index="' + item.rest + '"') + '</div></section>';
+        '</details>' + (conditionalLeg(item.exercise) ? '<p>Enable only if pain-free and the machine needs no foot bracing.</p>' : '') +
+        (item.skipped ? '<p class="muted">Skipped</p>' : '<div class="sets">' + rows + '</div>') + '<div class="actions">' +
+        (item.skipped ? '' : button('rest','Rest · ' + item.rest + 's','data-index="' + item.rest + '"')) +
+        button('skip',item.skipped ? 'Enable exercise' : 'Skip exercise','data-index="' + i + '"') + '</div></section>';
     }).join('') + '<section class="card">' + select('Workout difficulty','effort',effortOptions,effort) +
     '<div class="actions">' + button('finish','Finish workout','class="primary"') + button('discard','Discard workout') + '</div></section>';
 }
@@ -109,7 +134,7 @@ function progress() {
     return values[0] + ' ' + unit + (values.length > 1 ? '<small> (' + (change > 0 ? '+' : '') + change + ')</small>' : '');
   };
   const best = {};
-  state.workouts.forEach(w => w.items.forEach(item => item.entries.filter(e => e.done).forEach(e => {
+  state.workouts.forEach(w => w.items.filter(item => !item.skipped).forEach(item => item.entries.filter(e => e.done).forEach(e => {
     const old = best[item.exercise];
     if (!old || e.weight > old.weight || (e.weight === old.weight && e.reps > old.reps)) best[item.exercise] = e;
   })));
@@ -126,12 +151,12 @@ function progress() {
       '<p>' + exercises[id][0] + ' · ' + e.weight + ' lb × ' + e.reps + '</p>').join('') : '<p class="muted">Complete a set to record a best.</p>') + '</section>' +
     '<section class="card"><h2>Workout history</h2>' + (state.workouts.length ? [...state.workouts].reverse().map(x =>
       '<details><summary>' + x.date + ' · W' + (x.week+1) + ' D' + (x.day+1) + ' · Difficulty ' + x.effort + '/5</summary>' +
-      x.items.filter(item => sets(item)).map(item => '<p>' + exercises[item.exercise][0] + ' · ' + sets(item) + '</p>').join('') + '</details>').join('') :
+      x.items.filter(item => !item.skipped && sets(item)).map(item => '<p>' + exercises[item.exercise][0] + ' · ' + sets(item) + '</p>').join('') + '</details>').join('') :
       '<p class="muted">Finished workouts will appear here.</p>') + '</section>';
 }
 function settings() {
   const a = state.appearance;
-  return intro('Settings','Customize the app and back up your local data.') +
+  return intro('Settings','Customize the app and back up your local data.') + planSwitch() +
     '<section class="card"><h2>Appearance</h2><form id="appearance"><div class="grid field">' +
     select('Background','background',[['default','Midnight'],['aurora','Animated aurora'],...(a.image ? [['upload','My wallpaper']] : [])],a.background) +
     '<label>Accent color<input type="color" name="accent" value="' + a.accent + '"></label>' +
@@ -178,9 +203,9 @@ function render() {
 function startSession() {
   update(next => {
     next.active = {
-      week:state.week, day:state.day, date:today(), effort:3,
+      week:state.week, day:state.day, planId:state.planId, date:today(), effort:3,
       items:selectedDay().map(item => ({
-        ...item, entries:Array.from({length:item.sets},() => ({reps:item.reps,weight:0,done:false}))
+        ...item, skipped:conditionalLeg(item.exercise), entries:Array.from({length:item.sets},() => ({reps:item.reps,weight:0,done:false}))
       }))
     };
   });
@@ -215,10 +240,17 @@ app.addEventListener('click',event => {
   }
   if (action === 'edit') { editing = !editing; render(); }
   if (action === 'start') startSession();
+  if (action === 'switch-plan' && !state.active && !editing) {
+    if (update(switchPlan)) announce('Training plan switched. Your saved data is available.');
+  }
+  if (action === 'skip') update(next => {
+    const item = next.active.items[Number(index)];
+    item.skipped = !item.skipped;
+  });
   if (action === 'rest') { update(next => startRest(Number(index),next),false); tick(); }
   if (action === 'finish') {
     if ([...app.querySelectorAll('input')].some(input => !input.reportValidity())) return;
-    if (!state.active.items.some(item => item.entries.some(e => e.done))) return announce('Mark at least one set complete.');
+    if (!state.active.items.some(item => !item.skipped && item.entries.some(e => e.done))) return announce('Mark at least one set complete.');
     if (update(next => { next.workouts.push(next.active); next.active = null; next.timer = null; })) announce('Workout saved');
   }
   if (action === 'discard' && confirm('Discard this in-progress workout?')) update(next => { next.active = null; next.timer = null; });
@@ -246,6 +278,10 @@ app.addEventListener('submit',event => {
     const updated = selectedDay().map((old,i) => ({
       exercise:data.get(i+'-exercise'),sets:num(i+'-sets') || old.sets,reps:num(i+'-reps') || old.reps,rest:num(i+'-rest') || old.rest
     }));
+    if (state.planId === 'hypertrophy') {
+      updated.forEach((item,i) => { item.repsMax = num(i+'-max') || item.reps; });
+      if (updated.some(item => item.repsMax < item.reps)) return announce('Max reps must be at least min reps.');
+    }
     if (update(next => { next.plan[next.week][next.day] = updated; },false)) { editing = false; render(); announce('Routine saved'); }
   }
   if (event.target.id === 'checkin') {
@@ -289,6 +325,7 @@ app.addEventListener('change',async event => {
     update(next => {
       const item = next.active.items[index];
       item.exercise = input.value;
+      item.skipped = conditionalLeg(item.exercise);
       item.entries = item.entries.map(() => ({reps:item.reps,weight:0,done:false}));
     },false);
     render();
@@ -318,7 +355,11 @@ app.addEventListener('change',async event => {
       const restored = JSON.parse(await file.text());
       if (!validBackup(restored)) throw new Error('Invalid backup');
       if (!confirm('Replace all Project Sleeper data on this device with this backup?')) return;
-      if (update(next => Object.assign(next,restored))) announce('Backup restored');
+      if (update(next => {
+        delete next.planId;
+        delete next.otherPlan;
+        Object.assign(next,restored);
+      })) announce('Backup restored');
     } catch {
       announce('Could not restore this file. Choose a valid Project Sleeper backup.');
     }

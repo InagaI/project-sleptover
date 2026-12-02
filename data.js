@@ -13,16 +13,46 @@ export const exercises = {
   tap: ['Heel tap','Mat',['core'],'Lie on your back with knees bent above your hips.','Lower one heel to lightly tap the floor while keeping your torso still.','Return and alternate sides. Count reps per side.','tap']
 };
 
+Object.assign(exercises, {
+  pulldown: ['Cable lat pulldown','Pulldown with thigh pad',['supportedRow'],'Secure your thighs under the pad and keep your feet relaxed.','Pull your elbows down until the handle approaches your upper chest.','Return slowly. Swap if you need to push through your feet.'],
+  supportedRow: ['Chest-supported row','Supported machine or incline bench and dumbbells',['seatedCable'],'Set up with your chest against the pad and feet relaxed.','Pull your elbows toward your ribs.','Lower slowly. Skip if the setup requires foot pressure.'],
+  seatedCable: ['Seated cable row','Cable station with torso support or a setup that needs no foot bracing',['supportedRow'],'Choose a setup where you can stay stable with relaxed feet.','Pull toward your ribs without rocking back.','Return slowly. Use a chest-supported row if the footplates are needed for bracing.'],
+  dbBench: ['Flat dumbbell bench press','Flat bench and dumbbells',['benchMachine'],'Use a setup that lets you get into and out of position without loading the foot.','Lower the dumbbells beside your chest with elbows slightly tucked.','Press without leg drive. Use a supported machine if setup or pressing needs foot pressure.'],
+  dbIncline: ['Incline dumbbell press','Low incline bench and dumbbells',['benchMachine'],'Set a low incline and use a load you can position without loading the foot.','Lower toward your upper chest with wrists over elbows.','Press smoothly with feet relaxed. Swap if the setup requires bracing.'],
+  benchMachine: ['Supported machine chest press','Chest press with back support',['dbBench','dbIncline'],'Align the handles with your chest.','Press with your back supported and feet relaxed.','Return slowly. Skip if the machine needs a foot pedal or foot bracing.'],
+  lateral: ['Seated dumbbell lateral raise','Bench and light dumbbells',[],'Sit upright with arms at your sides.','Raise elbows out to about shoulder height or to a comfortable limit.','Lower slowly without swinging.'],
+  rearDelt: ['Chest-supported rear-delt fly','Reverse pec deck or incline bench and light dumbbells',[],'Set up with your chest supported and feet relaxed.','Sweep your arms outward with elbows softly bent.','Return slowly. Skip if you have to brace through your feet.'],
+  seatedCurl: ['Seated dumbbell curl','Bench and dumbbells',['hammer'],'Sit with elbows near your sides.','Curl with palms up, keeping your upper arms still.','Lower slowly with feet relaxed.'],
+  hammer: ['Seated hammer curl','Bench and dumbbells',['seatedCurl'],'Sit with palms facing each other.','Curl without moving your upper arms forward.','Lower slowly with feet relaxed.'],
+  triceps: ['Seated dumbbell triceps extension','Back-supported bench and light dumbbell',[],'Sit supported and bring a light dumbbell overhead only if you can set up safely.','Bend your elbows to lower the weight behind your head.','Straighten your arms with feet relaxed. Skip if setup is uncomfortable.'],
+  reverseCrunch: ['Reverse crunch','Mat',['core'],'Lie on your back and lift your bent knees above your hips.','Curl your pelvis slightly off the mat without swinging.','Lower slowly, keeping feet off the floor.'],
+  legExtension: ['Seated leg extension','Leg extension machine with a pad that rests comfortably on the lower shin',['legCurl'],'Align your knees with the machine pivot and start with a light load.','Extend smoothly without pressing through the foot.','Skip if the pad contacts the injured area, the setup requires foot bracing, or the movement causes pain.'],
+  legCurl: ['Seated leg curl','Seated leg curl machine with a comfortable lower-leg pad',['legExtension'],'Align your knees with the pivot and use the thigh restraint.','Bend your knees slowly, keeping feet relaxed.','Skip if the pad irritates your foot, the setup requires foot bracing, or the movement causes pain.']
+});
+
+export const trainingDays = ['Monday','Wednesday','Friday'];
+export const conditionalLeg = id => id === 'legExtension' || id === 'legCurl';
+
+const sessions = [
+  [['dbBench',8,12],['pulldown',8,12],['lateral',12,15],['seatedCurl',10,15],['core',6,10],['legExtension',12,15]],
+  [['dbIncline',8,12],['seatedCable',8,12],['rearDelt',12,15],['triceps',10,15],['reverseCrunch',8,12],['legCurl',12,15]],
+  [['benchMachine',8,12],['supportedRow',8,12],['pulldown',10,12],['lateral',12,15],['hammer',10,15],['triceps',10,15],['core',6,10],['legCurl',12,15]]
+];
+
 export function defaultPlan() {
-  const sessions = [['squat','push','row','bridge','core'], ['chair','chest','cable','hinge','tap'], ['squat','floor','row','hinge','core']];
-  return Array.from({length:4}, (_,week) => sessions.map(list => list.map(exercise => ({
-    exercise, sets:week < 2 || ['core','tap'].includes(exercise) ? 2 : 3,
-    reps:week === 0 || ['core','tap'].includes(exercise) ? 8 : 10, rest:60
+  return Array.from({length:4}, () => sessions.map(list => list.map(([exercise,reps,repsMax],index) => ({
+    exercise, sets:index < 2 ? 2 : 1, reps, repsMax, rest:index < 2 ? 120 : 75
   }))));
 }
 
+export function switchPlan(state) {
+  const incoming = state.otherPlan ?? {plan:defaultPlan(),planId:'hypertrophy',week:0,day:0};
+  const {plan,planId,week,day} = state;
+  Object.assign(state,incoming,{otherPlan:{plan,planId:planId ?? 'legacy',week,day}});
+}
+
 export const initialState = () => ({
-  version:1, plan:defaultPlan(), week:0, day:0, workouts:[], active:null, checkins:[], timer:null,
+  version:1, plan:defaultPlan(), planId:'hypertrophy', week:0, day:0, workouts:[], active:null, checkins:[], timer:null,
   appearance:{background:'default', image:'', accent:'#c3a7ff', blur:0, opacity:93}
 });
 
@@ -31,14 +61,20 @@ export function validBackup(value) {
   const between = (n,min,max) => Number.isInteger(n) && n >= min && n <= max;
   const number = (n,min,max) => typeof n === 'number' && Number.isFinite(n) && n >= min && n <= max;
   const date = s => typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s) && Number.isFinite(Date.parse(s));
-  const slot = x => x && isExercise(x.exercise) && between(x.sets,1,8) && between(x.reps,1,100) && between(x.rest,5,600);
-  const session = x => x && date(x.date) && between(x.week,0,3) && between(x.day,0,2) && between(x.effort,1,5)
-    && Array.isArray(x.items) && x.items.length === 5 && x.items.every(item => slot(item)
+  const planId = id => id === undefined || id === 'legacy' || id === 'hypertrophy';
+  const slot = x => x && isExercise(x.exercise) && between(x.sets,1,8) && between(x.reps,1,100) && between(x.rest,5,600)
+    && (x.repsMax === undefined || between(x.repsMax,x.reps,100));
+  const plan = x => x && planId(x.planId) && between(x.week,0,3) && between(x.day,0,2)
+    && Array.isArray(x.plan) && x.plan.length === 4 && x.plan.every(w => Array.isArray(w) && w.length === 3
+      && w.every(d => Array.isArray(d) && between(d.length,5,8) && d.every(slot)));
+  const session = x => x && planId(x.planId) && date(x.date) && between(x.week,0,3) && between(x.day,0,2) && between(x.effort,1,5)
+    && Array.isArray(x.items) && between(x.items.length,5,8) && x.items.every(item => slot(item)
+      && (item.skipped === undefined || typeof item.skipped === 'boolean')
       && Array.isArray(item.entries) && item.entries.length === item.sets && item.entries.every(e => e
         && between(e.reps,0,100) && number(e.weight,0,2000) && typeof e.done === 'boolean'));
   const a = value?.appearance;
-  return value?.version === 1 && between(value.week,0,3) && between(value.day,0,2)
-    && Array.isArray(value.plan) && value.plan.length === 4 && value.plan.every(w => Array.isArray(w) && w.length === 3 && w.every(d => Array.isArray(d) && d.length === 5 && d.every(slot)))
+  return value?.version === 1 && plan(value)
+    && (value.otherPlan === undefined || (plan(value.otherPlan) && value.otherPlan.planId !== undefined && value.otherPlan.planId !== value.planId))
     && Array.isArray(value.workouts) && value.workouts.every(session)
     && (value.active === null || session(value.active))
     && Array.isArray(value.checkins) && value.checkins.every(x => x && date(x.date)

@@ -1,5 +1,5 @@
-const prefix = 'project-sleeper-shell-';
-const cacheName = prefix + registration.scope + '-1';
+const prefix = 'project-sleeper-shell-' + registration.scope + '-';
+const cacheName = prefix + '2';
 const shell = ['./', './index.html', './app.js', './data.js', './style.css', './manifest.webmanifest', './icon-192.png', './icon-512.png'];
 self.addEventListener('install', event => event.waitUntil(caches.open(cacheName).then(cache => cache.addAll(shell))));
 self.addEventListener('activate', event => event.waitUntil((async () => {
