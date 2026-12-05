@@ -1,0 +1,42 @@
+{
+  "browser": "Chrome headless",
+  "results": [
+    {
+      "name": "Mobile 320/375/390/430 and desktop 1280: every screen has no horizontal overflow",
+      "status": "passed"
+    },
+    {
+      "name": "Workout: per-set autosave, automatic timer and unfinished-session reload",
+      "status": "passed"
+    },
+    {
+      "name": "Temporary substitution retains completed original sets; permanent substitution updates future plan",
+      "status": "passed"
+    },
+    {
+      "name": "Nutrition fractional serving totals, missing nutrition, reusable recipe and reload",
+      "status": "passed"
+    },
+    {
+      "name": "Manual cardio and recovery values persist; heart rate/calories stay unknown",
+      "status": "passed"
+    },
+    {
+      "name": "Private photo, wallpaper, complete backup download/restore and recovery snapshot",
+      "status": "passed"
+    },
+    {
+      "name": "Actual service-worker offline reload, exercise library and diary writes",
+      "status": "passed"
+    },
+    {
+      "name": "Actual V1-to-V2 IndexedDB migration retains December 2, active session, wallpaper and original localStorage",
+      "status": "passed"
+    },
+    {
+      "name": "No uncaught browser errors",
+      "status": "passed"
+    }
+  ],
+  "errors": []
+}

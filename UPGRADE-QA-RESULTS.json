@@ -1,0 +1,5 @@
+{
+  "status": "passed",
+  "browser": "Chrome headless",
+  "test": "V1 worker upgrade, scoped cache cleanup, offline reload"
+}
